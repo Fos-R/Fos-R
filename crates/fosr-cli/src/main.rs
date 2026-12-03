@@ -626,7 +626,7 @@ fn net_injection(
         Arc::new(stats::Stats::new(stats::Target::None)),
         Some(s4net),
         false,
-        Some(topology),
+        netns.then_some(topology),
     )?;
 
     #[cfg(target_os = "linux")]

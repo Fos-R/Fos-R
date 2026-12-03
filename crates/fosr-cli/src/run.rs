@@ -80,7 +80,7 @@ pub fn run_efficient<T: inject::NetEnabler>(
     stats: Arc<stats::Stats>,
     #[allow(unused)] s5net: Option<InjectParam<T>>,
     show_progress: bool,
-    topology: Option<Network>,
+    #[allow(unused)] topology: Option<Network>,
 ) -> Result<(), String> {
     log::debug!("Generation with \"efficient\" profile");
     let (s2, s2_count) = s2;
@@ -297,9 +297,6 @@ pub fn run_efficient<T: inject::NetEnabler>(
         if let Some(s5net) = s5net {
             let stats = Arc::clone(&stats);
             let builder = thread::Builder::new().name("inject".into());
-            let Some(topology) = topology else {
-                panic!("Missing topology for fast injection");
-            };
             gen_threads.push(
                 builder
                     .spawn(move || -> Result<(), String> {

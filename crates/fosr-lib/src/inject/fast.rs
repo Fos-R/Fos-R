@@ -159,7 +159,7 @@ fn send_packets(
                             log::warn!("Late packet: {:?} behind", prev - d);
                         }
                     }
-                    last_sent = Some(last_sent.map_or(d, |prev| prev.max(d)));                    // TODO: le stage 3 pourrait mieux préparer ses données…
+                    last_sent = Some(last_sent.map_or(d, |prev| prev.max(d))); // TODO: le stage 3 pourrait mieux préparer ses données…
                     let eth_packet =
                         pnet::packet::ethernet::EthernetPacket::new(&packet.data).unwrap();
                     let ipv4_packet =
@@ -222,7 +222,7 @@ pub fn start_fast(
     incoming_flows: HashMap<L4Proto, Receiver<Packets>>,
     stats: Arc<Stats>,
     _local_interfaces: Vec<Ipv4Addr>,
-    topology: Network,
+    topology: Option<Network>,
 ) {
     log::trace!("Start injection");
     let mut join_handles = Vec::new();
@@ -234,6 +234,19 @@ pub fn start_fast(
         join_handles.push(
             builder
                 .spawn(move || {
+                    // no lab: one raw socket for all the interfaces
+                    let Some(topology) = topology else {
+                        let channel_type = TransportChannelType::Layer3(IpNextHeaderProtocol::new(
+                            proto.get_protocol_number(),
+                        ));
+                        let (tx, _) = transport_channel(4096, channel_type)
+                            .map_err(|e| {
+                                log::error!("Error {e}. Please retry with root privilege.")
+                            })
+                            .unwrap();
+                        send_packets(s4net, tx, stats, rx_s4);
+                        return;
+                    };
                     let mut senders = HashMap::new();
                     let mut worker_handles = Vec::new();
                     let source_hosts = topology.lab_hosts();
