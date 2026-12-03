@@ -534,19 +534,30 @@ fn net_injection(
         .into_iter()
         .filter(|iface| !iface.is_loopback() && iface.ips.iter().any(IpNetwork::is_ipv4))
         .collect();
-    // for each interface, we extract its addresses
-    let local_ips: Vec<Ipv4Addr> = local_interfaces
-        .clone()
-        .into_iter()
-        .flat_map(extract_addr)
-        .filter(|i| !i.is_loopback())
-        .collect();
-    log::debug!("IPv4 interfaces: {:?}", local_ips);
 
     // Import the network here to be able to use it for netns
     let topology = network::import_network(
         &fs::read_to_string(&network).map_err(|e| format!("Cannot open the network file: {e}"))?,
     )?;
+
+    // With inject accross (netns=true), the "local" ips are all those of the lab,
+    // not those of the machine
+    // In other modes, for each interface, we extract its addresses
+    let local_ips: Vec<Ipv4Addr> = if netns {
+        let mut ips = Vec::new();
+        for host in topology.lab_hosts() {
+            ips.extend(host.get_ip_addr().iter().copied());
+        }
+        ips
+    } else {
+        local_interfaces
+            .clone()
+            .into_iter()
+            .flat_map(extract_addr)
+            .filter(|i| !i.is_loopback())
+            .collect()
+    };
+    log::debug!("Local IPv4 addresses: {:?}", local_ips);
 
     // Keep this variable as long as the lab runs: the namespaces are deleted when it is dropped
     #[cfg(target_os = "linux")]

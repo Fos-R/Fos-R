@@ -154,12 +154,12 @@ fn send_packets(
             match elem {
                 Elem::CloseSession((fid, _)) => s4net.close_session(&fid),
                 Elem::PacketToSend((packet, dst_ip, d)) => {
-                    if let Some(last_sent) = last_sent {
-                        // log::debug!("{d:?} {last_sent:?}");
-                        assert!(d >= last_sent);
+                    if let Some(prev) = last_sent {
+                        if d < prev {
+                            log::warn!("Late packet: {:?} behind", prev - d);
+                        }
                     }
-                    last_sent = Some(d);
-                    // TODO: le stage 3 pourrait mieux préparer ses données…
+                    last_sent = Some(last_sent.map_or(d, |prev| prev.max(d)));                    // TODO: le stage 3 pourrait mieux préparer ses données…
                     let eth_packet =
                         pnet::packet::ethernet::EthernetPacket::new(&packet.data).unwrap();
                     let ipv4_packet =
@@ -221,7 +221,7 @@ pub fn start_fast(
     s4net: impl NetEnabler,
     incoming_flows: HashMap<L4Proto, Receiver<Packets>>,
     stats: Arc<Stats>,
-    _source_ips: Vec<Ipv4Addr>,
+    _local_interfaces: Vec<Ipv4Addr>,
     topology: Network,
 ) {
     log::trace!("Start injection");
@@ -238,11 +238,15 @@ pub fn start_fast(
                     let mut worker_handles = Vec::new();
                     let source_hosts = topology.lab_hosts();
                     for source_host in source_hosts {
-                        let Some(source_ip) = source_host.get_ip_addr().first().copied() else {
-                            panic!("Could not parse start time");
+                        let ips = source_host.get_ip_addr();
+                        let Some(main_ip) = ips.first().copied() else {
+                            panic!("Host without IP address");
                         };
                         let (tx_ip, rx_ip) = bounded::<Packets>(50);
-                        senders.insert(source_ip, tx_ip);
+                        for ip in ips.iter() {
+                            senders.insert(*ip, tx_ip.clone());
+                        }
+                        drop(tx_ip);
                         // for each transport protocol and each IP, create a new raw socket
                         // the raw socket listens to all the interfaces
                         let channel_type = TransportChannelType::Layer3(IpNextHeaderProtocol::new(
@@ -253,7 +257,7 @@ pub fn start_fast(
                         // s4net.get_ttl().map(|ttl| tx.set_ttl(ttl).unwrap());
 
                         let builder =
-                            thread::Builder::new().name(format!("Stage4-{proto:?}-{source_ip}"));
+                            thread::Builder::new().name(format!("Stage4-{proto:?}-{main_ip}"));
                         let stats = stats.clone();
                         let s4net = s4net.clone();
                         let topology = topology.clone();
@@ -261,7 +265,7 @@ pub fn start_fast(
                             builder
                                 .spawn(move || {
                                     topology
-                                        .enter_ns(&source_ip)
+                                        .enter_ns(&main_ip)
                                         .expect("Failed to enter network namespace");
                                     #[allow(unused_mut)]
                                     let (mut tx, _) = transport_channel(4096, channel_type)
