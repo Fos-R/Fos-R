@@ -25,6 +25,11 @@ pub trait Stage1:
 {
     /// Used to compute the duration of generated data
     fn get_initial_ts(&self) -> Duration;
+
+    /// End of the generated time range, if bounded
+    fn get_end_ts(&self) -> Option<Duration> {
+        None
+    }
 }
 
 /// The generator generates timestamp from bins
@@ -42,12 +47,17 @@ pub struct BinBasedGenerator {
     flow_rng: Pcg32,
     net_injection: bool,
     remaining_windows: Option<u64>,
+    end_ts: Option<Duration>,
     dest_tz_offset: FixedOffset,
 }
 
 impl Stage1 for BinBasedGenerator {
     fn get_initial_ts(&self) -> Duration {
         self.initial_ts
+    }
+
+    fn get_end_ts(&self) -> Option<Duration> {
+        self.end_ts
     }
 }
 
@@ -57,14 +67,15 @@ impl Iterator for BinBasedGenerator {
     fn next(&mut self) -> Option<Self::Item> {
         while self.remaining_flows == 0 {
             if self.net_injection {
-                // wait until the end of the current window
-                if SystemTime::now().duration_since(UNIX_EPOCH).unwrap() > self.next_ts {
+                // generate the next window one window ahead, i.e. when the last generated one starts
+                let deadline = self
+                    .next_ts
+                    .saturating_sub(Duration::from_secs(WINDOW_WIDTH_IN_SECS));
+                let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+                if now > deadline {
                     log::warn!("Generation is too slow");
                 } else {
-                    thread::sleep(
-                        self.next_ts
-                            .saturating_sub(SystemTime::now().duration_since(UNIX_EPOCH).unwrap()),
-                    );
+                    thread::sleep(deadline - now);
                 }
             }
 
@@ -165,6 +176,8 @@ impl BinBasedGenerator {
             flow_rng: Pcg32::seed_from_u64(0), // it will be overwritten
             time_distrib,
             remaining_windows,
+            end_ts: remaining_windows
+                .map(|w| next_ts + Duration::from_secs(w * WINDOW_WIDTH_IN_SECS)),
             dest_tz_offset,
         };
         generator.start_new_window();
@@ -217,6 +230,8 @@ impl BinBasedGenerator {
             flow_rng: Pcg32::seed_from_u64(0), // it will be overwritten
             time_distrib,
             remaining_windows,
+            end_ts: remaining_windows
+                .map(|w| next_ts + Duration::from_secs(w * WINDOW_WIDTH_IN_SECS)),
             dest_tz_offset: *chrono::Local::now().fixed_offset().offset(), // use local timezone with
                                                                            // current offset
         };

@@ -138,6 +138,8 @@ pub fn run_efficient<T: inject::NetEnabler>(
         .ok();
 
         // STAGE 0
+        // in injection mode, cut the flows at the end of the generation
+        let end_ts = s5net.as_ref().and_then(|_| s1.get_end_ts());
         let builder = thread::Builder::new().name("Stage1".into());
         let stats_s1 = Arc::clone(&stats);
         gen_threads.push(
@@ -214,6 +216,7 @@ pub fn run_efficient<T: inject::NetEnabler>(
                                         tx_s4_to_pcap,
                                         stats,
                                         do_export,
+                                        end_ts,
                                     )
                                     .map_err(|e| e.to_string())?;
                                     Ok(())
@@ -234,6 +237,7 @@ pub fn run_efficient<T: inject::NetEnabler>(
                                         tx_s4_to_pcap,
                                         stats,
                                         do_export,
+                                        end_ts,
                                     )
                                     .map_err(|e| e.to_string())?;
                                     Ok(())
@@ -254,6 +258,7 @@ pub fn run_efficient<T: inject::NetEnabler>(
                                         tx_s4_to_pcap,
                                         stats,
                                         do_export,
+                                        end_ts,
                                     )
                                     .map_err(|e| e.to_string())?;
                                     Ok(())

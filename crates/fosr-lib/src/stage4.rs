@@ -490,6 +490,7 @@ pub fn run_channel<T: PacketInfo>(
     tx_s4_to_pcap: thingbuf::mpsc::blocking::Sender<Packets, PacketsRecycler>, // TODO: Option
     stats: Arc<Stats>,
     pcap_export: bool,
+    end_ts: Option<Duration>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Prepare stage 4
     log::trace!("Start S4 (channel)");
@@ -503,10 +504,16 @@ pub fn run_channel<T: PacketInfo>(
         // flow_packets.clear();
         generator(&headers, &mut flow_packets, &mut packet, &mut payload_array);
         flow_packets.flow = headers.data.flow;
+        // cut the flows that last after the end of the generation
+        if let Some(end) = end_ts {
+            flow_packets.truncate_after(end);
+        }
         stats.increase(&flow_packets);
 
         // only copy the flows if we need to send it to online and pcap
-        if let Some(ref tx_s4) = tx_s4 {
+        if let Some(ref tx_s4) = tx_s4
+            && !flow_packets.packets.is_empty()
+        {
             send_online(local_interfaces, flow_packets.clone(), tx_s4);
         }
         if pcap_export {

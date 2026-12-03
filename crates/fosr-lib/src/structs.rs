@@ -581,6 +581,25 @@ impl Packets {
         self.timestamps.clear();
     }
 
+    /// Drop the packets sent after "end" (timestamps are sorted)
+    pub fn truncate_after(&mut self, end: Duration) {
+        let n = self.timestamps.partition_point(|t| *t <= end);
+        if n == self.timestamps.len() {
+            return;
+        }
+        self.packets.truncate(n);
+        self.directions.truncate(n);
+        self.timestamps.truncate(n);
+        let fwd = self
+            .directions
+            .iter()
+            .filter(|d| **d == PacketDirection::Forward)
+            .count();
+        let data = self.flow.get_data_mut();
+        data.fwd_packets_count = fwd;
+        data.bwd_packets_count = n - fwd;
+    }
+
     pub fn reverse(&mut self) {
         for d in &mut self.directions {
             *d = d.into_reverse();
