@@ -22,6 +22,7 @@ On vire le fosr-router pour le mettre à l'extérieur en enlevant le --capture.
     - Focus et là techniquement, pourquoi pas, mais pas que, faut aussi parler features.
     - Rester haut niveau.
     - Technique plutôt archi, pas trop implé.
+    - 2 gros modules, inject across sur ma machine, mais secondaire c'est avoir plusieurs machines avec les problèmes de synchro avec eBPF.
 - 12 février démo
 - soutenance final : 15 avril + démo
 
