@@ -512,6 +512,10 @@ pub fn sample<T: EdgeType, U: PacketInfo>(
     fd: &FlowData,
     header_creator: impl Fn(Payload, Duration, &T) -> U,
 ) -> Option<Vec<U>> {
+    // FIXME this is just a hack
+    if fd.packets_count_cluster >= cons_automata.clusters.len() {
+        return None;
+    }
     if let Some((accepting_states_per_cluster, accepting_states_distr_per_cluster)) =
         &cons_automata.clusters[fd.packets_count_cluster]
     {
