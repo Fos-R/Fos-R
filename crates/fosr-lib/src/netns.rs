@@ -41,6 +41,8 @@ const INET_PREFIX: u8 = 30;
 /// Veth names of the router <-> fosr-internet link
 const VR_INET: &str = "vr-inet";
 const VH_INET: &str = "vh-inet";
+/// MTU of every link of the lab, so the generated packets are never too long (max for veth)
+const LAB_MTU: u32 = 65535;
 
 /// Whether this process has a lab, for the Ctrl-C handler
 static LAB_ALIVE: AtomicBool = AtomicBool::new(false);
@@ -173,7 +175,7 @@ struct LabSubnet<'a> {
 async fn plug(router: &Handle, ns: &str, vr: &str, vh: &str) -> Result<(), String> {
     router
         .link()
-        .add(LinkVeth::new(vr, vh).build())
+        .add(LinkVeth::new(vr, vh).mtu(LAB_MTU).build())
         .execute()
         .await
         .map_err(|e| format!("veth {vr}/{vh}: {e}"))?;
@@ -182,6 +184,7 @@ async fn plug(router: &Handle, ns: &str, vr: &str, vh: &str) -> Result<(), Strin
         .link()
         .set(
             LinkUnspec::new_with_name(vh)
+                .mtu(LAB_MTU) // set on the peer too, the veth builder only sets vr
                 .setns_by_fd(target.as_raw_fd())
                 .build(),
         )
@@ -348,7 +351,7 @@ impl Network {
             for s in &subnets {
                 router
                     .link()
-                    .add(LinkBridge::new(&s.bridge).build())
+                    .add(LinkBridge::new(&s.bridge).mtu(LAB_MTU).build())
                     .execute()
                     .await
                     .map_err(|e| format!("bridge {}: {e}", s.bridge))?;
