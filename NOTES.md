@@ -13,6 +13,8 @@ On voit pas quand les comms sont intra subnet.
 
 On vire le fosr-router pour le mettre à l'extérieur en enlevant le --capture.
 
+Dans l'état actuel, les thread sont pas synchro on fait comme si c'était des machines différentes je crois.
+
 # Eval
 
 - 17 décembre petite soutenance, slides
